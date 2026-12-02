@@ -14,14 +14,14 @@ function pickClientId(clientIds) {
 /**
  * GET /clients/{tenant}/{clientId}.
  * The calling VU chooses a new random id immediately before this request.
- * @param {{ serviceAuthToken: string, apiKey: string, baseUrl: string, clientIds: string[], environment: string, testType: string }} data
+ * @param {{ authorization: string, apiKey: string, baseUrl: string, clientIds: string[], environment: string, testType: string }} data
  */
 export function runGetClientIteration(data) {
   const clientId = pickClientId(data.clientIds);
 
   const res = getClient(
     data.baseUrl,
-    data.serviceAuthToken,
+    data.authorization,
     data.apiKey,
     clientId,
     {
