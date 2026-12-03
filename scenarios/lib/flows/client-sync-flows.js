@@ -1,5 +1,6 @@
 import { check } from 'k6';
 import { getClient } from '../api/client-sync-api.js';
+import { clientSyncAuthorization } from '../auth/client-sync-auth.js';
 import { thinkTime } from '../think-time.js';
 
 /**
@@ -14,14 +15,14 @@ function pickClientId(clientIds) {
 /**
  * GET /clients/{tenant}/{clientId}.
  * The calling VU chooses a new random id immediately before this request.
- * @param {{ authorization: string, apiKey: string, baseUrl: string, clientIds: string[], environment: string, testType: string }} data
+ * @param {{ apiKey: string, baseUrl: string, clientIds: string[], environment: string, testType: string }} data
  */
 export function runGetClientIteration(data) {
   const clientId = pickClientId(data.clientIds);
 
   const res = getClient(
     data.baseUrl,
-    data.authorization,
+    clientSyncAuthorization(),
     data.apiKey,
     clientId,
     {
