@@ -106,79 +106,6 @@ done
 
 echo "Running profile: $PROFILE ($SCRIPT_COUNT scenario(s))"
 
-# dwt-client-sync takes STS tokens, which last at most 15 minutes, so a
-# background loop keeps a current one and serves it on localhost, where each
-# VU re-reads it every CLIENT_SYNC_STS_TOKEN_MAX_AGE_SECONDS (60 by default).
-# One STS call per refresh, however many VUs. Refreshing every 5 minutes, and
-# retrying every 30 seconds after a failure, leaves room for several failures
-# before a token runs out. Without CLIENT_SYNC_STS_AUDIENCE, the client-sync
-# scenarios use basic auth.
-STS_TOKEN_SECONDS="${CLIENT_SYNC_STS_TOKEN_SECONDS:-899}"
-STS_REFRESH_SECONDS="${CLIENT_SYNC_STS_REFRESH_SECONDS:-300}"
-STS_RETRY_SECONDS=30
-STS_TOKEN_PORT=8099
-STS_TOKEN_DIR=""
-STS_PIDS=""
-
-fetch_sts_token() {
-  token=$(aws sts get-web-identity-token \
-    --region "${AWS_REGION:-eu-west-2}" \
-    --cli-connect-timeout 10 \
-    --cli-read-timeout 10 \
-    --audience "$CLIENT_SYNC_STS_AUDIENCE" \
-    --signing-algorithm RS256 \
-    --duration-seconds "$STS_TOKEN_SECONDS" \
-    --query WebIdentityToken \
-    --output text) || return 1
-  case "$token" in "" | None) return 1 ;; esac
-  # Written then renamed, so a VU never reads half a token
-  printf '%s' "$token" > "$STS_TOKEN_DIR/token.tmp"
-  mv "$STS_TOKEN_DIR/token.tmp" "$STS_TOKEN_DIR/token"
-}
-
-start_sts_token_server() {
-  STS_TOKEN_DIR=$(mktemp -d)
-  fetch_sts_token || return 1
-  (
-    wait_seconds="$STS_REFRESH_SECONDS"
-    while sleep "$wait_seconds"; do
-      if fetch_sts_token; then
-        echo "$(date -u +%H:%M:%S) Refreshed the STS token for dwt-client-sync"
-        wait_seconds="$STS_REFRESH_SECONDS"
-      else
-        echo "$(date -u +%H:%M:%S) Failed to refresh the STS token for dwt-client-sync, still serving the previous one, retrying in ${STS_RETRY_SECONDS}s"
-        wait_seconds="$STS_RETRY_SECONDS"
-      fi
-    done
-  ) &
-  STS_PIDS="$!"
-  python3 -m http.server "$STS_TOKEN_PORT" --bind 127.0.0.1 --directory "$STS_TOKEN_DIR" > /dev/null 2>&1 &
-  STS_PIDS="$STS_PIDS $!"
-  for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if wget -Y off -q -O /dev/null "http://127.0.0.1:${STS_TOKEN_PORT}/token"; then
-      export CLIENT_SYNC_STS_TOKEN_URL="http://127.0.0.1:${STS_TOKEN_PORT}/token"
-      return 0
-    fi
-    sleep 1
-  done
-  return 1
-}
-
-stop_sts_token_server() {
-  [ -n "$STS_PIDS" ] && kill $STS_PIDS 2> /dev/null || true
-}
-trap stop_sts_token_server EXIT
-
-case "$SCRIPTS" in
-  *scenarios/client-sync/*)
-    if [ -n "${CLIENT_SYNC_STS_AUDIENCE:-}" ] && ! start_sts_token_server; then
-      echo "Failed to get an STS token for dwt-client-sync"
-      stop_sts_token_server
-      CLIENT_SYNC_SCRIPTS_FAILED=true
-    fi
-    ;;
-esac
-
 for script in $SCRIPTS; do
   name=$(echo "$script" | sed 's|^scenarios/||; s|/|-|g; s|\.js$||')
   metrics_file="/reports/metrics-${name}.json"
@@ -192,12 +119,29 @@ for script in $SCRIPTS; do
 
   export K6_WEB_DASHBOARD_EXPORT="$report_file"
 
+  # dwt-client-sync takes STS tokens, which last at most 15 minutes, so each
+  # client-sync scenario gets a fresh one (899 seconds, as
+  # grants-scoring-api-perf-tests asks for on CDP). Without
+  # CLIENT_SYNC_STS_AUDIENCE, the scenarios use basic auth.
   case "$script" in
     scenarios/client-sync/*)
-      if [ "${CLIENT_SYNC_SCRIPTS_FAILED:-}" = true ]; then
-        echo "FAILED|${name}|" | tee -a /reports/suite-status.txt
-        SUITE_EXIT=1
-        continue
+      if [ -n "${CLIENT_SYNC_STS_AUDIENCE:-}" ]; then
+        CLIENT_SYNC_STS_TOKEN=$(aws sts get-web-identity-token \
+          --region "${AWS_REGION:-eu-west-2}" \
+          --audience "$CLIENT_SYNC_STS_AUDIENCE" \
+          --signing-algorithm RS256 \
+          --duration-seconds 899 \
+          --query WebIdentityToken \
+          --output text) || CLIENT_SYNC_STS_TOKEN=""
+        case "$CLIENT_SYNC_STS_TOKEN" in
+          "" | None)
+            echo "Failed to get an STS token for dwt-client-sync"
+            echo "FAILED|${name}|" | tee -a /reports/suite-status.txt
+            SUITE_EXIT=1
+            continue
+            ;;
+        esac
+        export CLIENT_SYNC_STS_TOKEN
       fi
       ;;
   esac
