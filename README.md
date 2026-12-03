@@ -55,7 +55,7 @@ Each scenario exports a k6 HTML dashboard with graphs. Use `reports/index.html` 
 | `SERVICE_AUTH_WASTE_MOVEMENT_EXTERNAL_API` | For e2e | Basic auth token for waste-organisation-backend direct API calls (value after `Basic `) |
 | `CDP_API_KEY` | For local/ephemeral bulk-upload, e2e, and client-sync | `x-api-key` value. Not sent when `CI=true` |
 | `CLIENT_SYNC_STS_AUDIENCE` | No | Set to `dwt-client-sync` to call dwt-client-sync with STS tokens instead of basic auth. Tokens last at most 15 minutes, so `entrypoint.sh` refreshes one in the background and serves it on localhost, where each VU re-reads it every minute. Needs the suite's role (`dwt-perf-tests`) in dwt-client-sync's `STS_ALLOWED_CALLERS`, so it's for CDP only |
-| `CLIENT_SYNC_STS_TOKEN_SECONDS`, `CLIENT_SYNC_STS_REFRESH_SECONDS`, `CLIENT_SYNC_STS_TOKEN_MAX_AGE_SECONDS` | No | How long each STS token lasts (899), how often a new one is fetched (600), and how often each VU re-reads it (60). Only for testing the refresh |
+| `CLIENT_SYNC_STS_TOKEN_SECONDS`, `CLIENT_SYNC_STS_REFRESH_SECONDS`, `CLIENT_SYNC_STS_TOKEN_MAX_AGE_SECONDS` | No | How long each STS token lasts (899), how often a new one is fetched (300, or every 30 seconds after a failure), and how often each VU re-reads it (60). Only for testing the refresh |
 | `SERVICE_AUTH_DWT_CLIENT_SYNC` | For client-sync, unless `CLIENT_SYNC_STS_AUDIENCE` is set | Basic auth token for dwt-client-sync (value after `Basic `) |
 | `DWT_CLIENT_SYNC_BASE_URL` | No | Override dwt-client-sync base URL |
 | `ORG_BACKEND_SERVICE_ENDPOINT` | For e2e (optional) | Override org-backend host (default `waste-organisation-backend.{env}.cdp-int.defra.cloud`) |

@@ -36,6 +36,9 @@ export function setupClientSyncTest(testType) {
 
   console.log(`client-sync ${testType} — environment: ${environment}`);
   console.log(`Client sync base URL: ${baseUrl}`);
+  console.log(
+    `Client sync auth: ${getEnv('CLIENT_SYNC_STS_TOKEN_URL') ? 'STS token' : 'basic'}`
+  );
 
   const res = getClients(baseUrl, clientSyncAuthorization(), apiKey, {
     environment,

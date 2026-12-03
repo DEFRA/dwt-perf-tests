@@ -109,10 +109,13 @@ echo "Running profile: $PROFILE ($SCRIPT_COUNT scenario(s))"
 # dwt-client-sync takes STS tokens, which last at most 15 minutes, so a
 # background loop keeps a current one and serves it on localhost, where each
 # VU re-reads it every CLIENT_SYNC_STS_TOKEN_MAX_AGE_SECONDS (60 by default).
-# One STS call per refresh, however many VUs. Without CLIENT_SYNC_STS_AUDIENCE,
-# the client-sync scenarios use basic auth.
+# One STS call per refresh, however many VUs. Refreshing every 5 minutes, and
+# retrying every 30 seconds after a failure, leaves room for several failures
+# before a token runs out. Without CLIENT_SYNC_STS_AUDIENCE, the client-sync
+# scenarios use basic auth.
 STS_TOKEN_SECONDS="${CLIENT_SYNC_STS_TOKEN_SECONDS:-899}"
-STS_REFRESH_SECONDS="${CLIENT_SYNC_STS_REFRESH_SECONDS:-600}"
+STS_REFRESH_SECONDS="${CLIENT_SYNC_STS_REFRESH_SECONDS:-300}"
+STS_RETRY_SECONDS=30
 STS_TOKEN_PORT=8099
 STS_TOKEN_DIR=""
 STS_PIDS=""
@@ -137,8 +140,15 @@ start_sts_token_server() {
   STS_TOKEN_DIR=$(mktemp -d)
   fetch_sts_token || return 1
   (
-    while sleep "$STS_REFRESH_SECONDS"; do
-      fetch_sts_token || echo "Failed to refresh the STS token for dwt-client-sync, still serving the previous one"
+    wait_seconds="$STS_REFRESH_SECONDS"
+    while sleep "$wait_seconds"; do
+      if fetch_sts_token; then
+        echo "$(date -u +%H:%M:%S) Refreshed the STS token for dwt-client-sync"
+        wait_seconds="$STS_REFRESH_SECONDS"
+      else
+        echo "$(date -u +%H:%M:%S) Failed to refresh the STS token for dwt-client-sync, still serving the previous one, retrying in ${STS_RETRY_SECONDS}s"
+        wait_seconds="$STS_RETRY_SECONDS"
+      fi
     done
   ) &
   STS_PIDS="$!"
