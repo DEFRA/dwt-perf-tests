@@ -119,6 +119,33 @@ for script in $SCRIPTS; do
 
   export K6_WEB_DASHBOARD_EXPORT="$report_file"
 
+  # dwt-client-sync takes STS tokens, which last at most 15 minutes, so each
+  # client-sync scenario gets a fresh one (899 seconds, as
+  # grants-scoring-api-perf-tests asks for on CDP). Without
+  # CLIENT_SYNC_STS_AUDIENCE, the scenarios use basic auth.
+  case "$script" in
+    scenarios/client-sync/*)
+      if [ -n "${CLIENT_SYNC_STS_AUDIENCE:-}" ]; then
+        CLIENT_SYNC_STS_TOKEN=$(aws sts get-web-identity-token \
+          --region "${AWS_REGION:-eu-west-2}" \
+          --audience "$CLIENT_SYNC_STS_AUDIENCE" \
+          --signing-algorithm RS256 \
+          --duration-seconds 899 \
+          --query WebIdentityToken \
+          --output text) || CLIENT_SYNC_STS_TOKEN=""
+        case "$CLIENT_SYNC_STS_TOKEN" in
+          "" | None)
+            echo "Failed to get an STS token for dwt-client-sync"
+            echo "FAILED|${name}|" | tee -a /reports/suite-status.txt
+            SUITE_EXIT=1
+            continue
+            ;;
+        esac
+        export CLIENT_SYNC_STS_TOKEN
+      fi
+      ;;
+  esac
+
   set +e
   k6 run --out "json=${metrics_file}" "$script"
   k6_exit=$?

@@ -54,7 +54,8 @@ Each scenario exports a k6 HTML dashboard with graphs. Use `reports/index.html` 
 | `SERVICE_AUTH_WASTE_ORGANISATION_BACKEND` | For bulk-upload | Basic auth token (value after `Basic `) |
 | `SERVICE_AUTH_WASTE_MOVEMENT_EXTERNAL_API` | For e2e | Basic auth token for waste-organisation-backend direct API calls (value after `Basic `) |
 | `CDP_API_KEY` | For local/ephemeral bulk-upload, e2e, and client-sync | `x-api-key` value. Not sent when `CI=true` |
-| `SERVICE_AUTH_DWT_CLIENT_SYNC` | For client-sync | Basic auth token for dwt-client-sync (value after `Basic `) |
+| `CLIENT_SYNC_STS_AUDIENCE` | No | Set to `dwt-client-sync` to call dwt-client-sync with STS tokens instead of basic auth. Each client-sync scenario gets a fresh token, as they last at most 15 minutes. Needs the suite's role (`dwt-perf-tests`) in dwt-client-sync's `STS_ALLOWED_CALLERS`, so it's for CDP only |
+| `SERVICE_AUTH_DWT_CLIENT_SYNC` | For client-sync, unless `CLIENT_SYNC_STS_AUDIENCE` is set | Basic auth token for dwt-client-sync (value after `Basic `) |
 | `DWT_CLIENT_SYNC_BASE_URL` | No | Override dwt-client-sync base URL |
 | `ORG_BACKEND_SERVICE_ENDPOINT` | For e2e (optional) | Override org-backend host (default `waste-organisation-backend.{env}.cdp-int.defra.cloud`) |
 | `CI` | No | `true` on CDP for the direct bulk-backend and client-sync hosts; omit/false for the local/ephemeral gateway |
